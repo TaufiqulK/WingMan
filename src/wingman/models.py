@@ -74,7 +74,8 @@ def gpu_providers() -> list:
     ort.preload_dlls()  # makes the CUDA libraries installed by uv visible on Windows
     if "CUDAExecutionProvider" not in ort.get_available_providers():
         return ["CPUExecutionProvider"]
-    cuda = ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "DEFAULT"})
+    # HEURISTIC matters: with DEFAULT, Parakeet takes 850 ms per sentence instead of 25.
+    cuda = ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"})
     return [cuda, "CPUExecutionProvider"]
 
 

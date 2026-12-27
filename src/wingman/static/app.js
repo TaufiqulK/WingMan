@@ -49,7 +49,7 @@ class Session {
     this.socket = new WebSocket(`${location.protocol.replace("http", "ws")}//${location.host}/talk`);
     this.socket.binaryType = "arraybuffer";
     this.socket.onmessage = ({ data }) =>
-      typeof data === "string" ? this.onMessage(JSON.parse(data)) : this.player.play(data);
+      typeof data === "string" ? this.onMessage(JSON.parse(data)) : this.player.play(data, this.caption);
     return new Promise((resolve, reject) => {
       this.socket.onopen = resolve;
       this.socket.onclose = () => {
@@ -73,18 +73,21 @@ class Session {
     switch (message.type) {
       case "state":
         this.state = message.state;
+        this.leaving = false; // they had one more thing to say
         show(STATES[message.state]);
         break;
       case "timings":
-        this.newReply = true;
         this.timings = message;
-        $("you").textContent = message.said;
         break;
-      case "wingman":
-        if (this.newReply || !this.greeted) $("wingman").textContent = "";
-        this.newReply = false;
-        this.greeted = true;
-        $("wingman").textContent += ` ${message.text}`;
+      case "you":
+        $("you").textContent = message.text;
+        break;
+      case "wingman": // the audio for this text is the next thing to arrive
+        this.caption = () => {
+          if (message.first) $("wingman").textContent = "";
+          $("wingman").textContent += ` ${message.text}`;
+          $("said").scrollTop = $("said").scrollHeight;
+        };
         break;
       case "stop":
         this.player.stop();
@@ -129,6 +132,7 @@ class Session {
 // Plays WingMan's voice, and moves the mouth to match what is audible right now.
 class Player {
   sources = new Set();
+  captions = new Set();
   nextStart = 0;
   loudness = new Float32Array(512);
 
@@ -142,7 +146,8 @@ class Player {
     this.animate();
   }
 
-  play(data) {
+  // Calls `onStart` at the moment this piece of audio is heard.
+  play(data, onStart) {
     const samples = Float32Array.from(new Int16Array(data), (sample) => sample / 32768);
     const buffer = this.context.createBuffer(1, samples.length, this.context.sampleRate);
     buffer.copyToChannel(samples, 0);
@@ -157,6 +162,7 @@ class Player {
     this.sources.add(source);
     this.nextStart = Math.max(this.nextStart, this.context.currentTime);
     source.start(this.nextStart);
+    this.captions.add(setTimeout(onStart, (this.nextStart - this.context.currentTime) * 1000));
     this.nextStart += buffer.duration;
   }
 
@@ -166,6 +172,8 @@ class Player {
       source.stop();
     }
     this.sources.clear();
+    this.captions.forEach(clearTimeout);
+    this.captions.clear();
     this.nextStart = 0;
   }
 
@@ -177,6 +185,7 @@ class Player {
   };
 
   close() {
+    this.stop();
     cancelAnimationFrame(this.frame);
     this.context.close();
     $("figure").setAttribute("class", "closed");

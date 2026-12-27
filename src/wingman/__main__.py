@@ -19,6 +19,7 @@ def main() -> None:
     load_dotenv(ROOT / ".env")
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     logging.getLogger("wingman").setLevel(logging.INFO)
+    logging.getLogger("phonemizer").setLevel(logging.ERROR)
     if not os.getenv("ANTHROPIC_API_KEY"):
         sys.exit("No Claude API key found. Copy .env.example to .env and add ANTHROPIC_API_KEY.")
 

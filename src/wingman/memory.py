@@ -34,7 +34,7 @@ class Memory:
         self, client: anthropic.AsyncAnthropic, model: str, history: list[dict], today: str
     ) -> None:
         """Fold a finished conversation into the notes."""
-        if not history:
+        if len(history) < 3:  # only the greeting: they never said anything
             return
         names = {"user": "User", "assistant": "WingMan"}
         transcript = "\n".join(f"{names[turn['role']]}: {turn['content']}" for turn in history)

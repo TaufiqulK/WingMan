@@ -102,7 +102,7 @@ class TurnTracker:
 
     START_MS = 96  # speech needed before it counts as talking
     INTERRUPT_MS = 256  # the same while WingMan talks, so a cough can't cut it off
-    QUIET_MS = 128  # silence at which to start drafting a reply
+    QUIET_MS = 64  # silence at which to start drafting a reply
     PAUSE_MS = (192, 480, 800)  # silences at which to check whether they are done
     GIVE_UP_MS = 1500  # silence after which we stop waiting whatever the model says
     LEAD_IN_MS = 400  # audio kept from before speech was noticed

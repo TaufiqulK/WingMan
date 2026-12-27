@@ -1,5 +1,6 @@
 """Speech to text and text to speech, both on the local GPU."""
 
+import re
 import threading
 
 import numpy as np
@@ -8,6 +9,15 @@ import onnxruntime as ort
 from kokoro_onnx import Kokoro
 
 from . import models
+
+
+def tidy(text: str) -> str:
+    """Fix what the recogniser can't know: WingMan's name, and "bye" heard as "by"."""
+    text = re.sub(r"\bwing[ -]?man\b", "WingMan", text.strip(), flags=re.IGNORECASE)
+    alone = r"(^|[.!?,] )(?:by|buy)(?=,?(?: WingMan)?[.!?]*$)"
+    return re.sub(
+        alone, lambda m: m[1] + ("bye" if m[1] == ", " else "Bye"), text, flags=re.IGNORECASE
+    )
 
 
 class Transcriber:
@@ -23,7 +33,7 @@ class Transcriber:
         # The GPU is slow the first time it meets a new length, so round lengths up
         # to half a second. That leaves only a few, and `warm_up` covers them.
         padding = -len(audio) % self.STEP
-        return self.model.recognize(np.pad(audio, (0, padding)), sample_rate=16_000).strip()
+        return tidy(self.model.recognize(np.pad(audio, (0, padding)), sample_rate=16_000))
 
     def warm_up(self) -> None:
         for steps in range(1, 21):

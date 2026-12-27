@@ -9,8 +9,7 @@ away and nobody ever hears it.
 
 import asyncio
 import logging
-import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
 from time import perf_counter
@@ -19,16 +18,14 @@ from typing import Protocol
 import anthropic
 import numpy as np
 
-from .brain import Brain, speakable
+from .brain import ARRIVED, Brain, speakable
 from .memory import Memory
 from .speech import Transcriber, Voice
 from .turn import FRAME, Event, SpeechDetector, TurnModel, TurnTracker
 
 log = logging.getLogger("wingman")
 
-GREETING = "Hey! I'm WingMan. What's up?"
-GOODBYE = "See you later! Take care!"
-GOODBYES = {"bye", "bye bye", "goodbye", "bye wingman", "goodbye wingman", "exit", "quit"}
+CAPTION_EVERY = 0.25  # seconds between updates of the user's live caption
 
 
 @dataclass
@@ -59,24 +56,27 @@ class Reply:
     """Something WingMan says. Held back until it is approved."""
 
     def __init__(self, browser: Browser, engine: Engine, brain: Brain, quiet_since: float) -> None:
+        self.audio: np.ndarray | None = None  # what the user said, if this answers them
         self.browser = browser
         self.engine = engine
         self.brain = brain
         self.quiet_since = quiet_since  # when the user stopped talking
         self.approved = asyncio.Event()
-        self.said = ""  # what the user said
+        self.said = ""  # the same as text
+        self.leaving = False  # this reply is a goodbye
         self.spoken: list[Spoken] = []
         self.timings: dict[str, int] = {}
         self.task: asyncio.Task | None = None
 
     def greet(self) -> None:
         self.approved.set()
-        self.task = asyncio.create_task(self._speak(_only(GREETING)))
+        self.task = asyncio.create_task(self._answer(ARRIVED))
 
     def draft(self, audio: np.ndarray) -> None:
-        self.task = asyncio.create_task(self._answer(audio))
+        self.audio = audio
+        self.task = asyncio.create_task(self._listen(audio))
 
-    async def _answer(self, audio: np.ndarray) -> None:
+    async def _listen(self, audio: np.ndarray) -> None:
         started = perf_counter()
         said = await asyncio.to_thread(self.engine.transcriber, audio)
         self.timings["transcribe"] = _ms(started)
@@ -84,24 +84,27 @@ class Reply:
             await self.approved.wait()
             await self.browser.send_json({"type": "state", "state": "listening"})
             return
-        self.said = said
+        await self._answer(said)
 
-        leaving = is_goodbye(said)
-        pieces = _only(GOODBYE) if leaving else self._ask_claude(said)
+    async def _answer(self, said: str) -> None:
+        self.said = said
         try:
-            await self._speak(speakable(pieces))
+            await self._speak(speakable(self._ask_claude(said)))
         except anthropic.APIError as error:
             log.warning("Claude request failed: %s", error)
             await self.approved.wait()
             await self.browser.send_json({"type": "error", "message": explain(error)})
-        if leaving:
+        if self.leaving:
             await self.browser.send_json({"type": "bye"})
 
     async def _ask_claude(self, said: str) -> AsyncIterator[str]:
         started = perf_counter()
-        async for piece in self.brain.reply(said):
+        async for piece in self.brain.reply(said, self._on_goodbye):
             self.timings.setdefault("claude", _ms(started))
             yield piece
+
+    def _on_goodbye(self) -> None:
+        self.leaving = True
 
     async def _speak(self, chunks: AsyncIterator[str]) -> None:
         async for text in chunks:
@@ -111,13 +114,14 @@ class Reply:
             await self.approved.wait()
 
             now = perf_counter()
-            if not self.spoken and self.said:
+            first = not self.spoken
+            if first and self.audio is not None:
                 self.timings["total"] = _ms(self.quiet_since)
                 log.info("%s", self.timings)
-                await self.browser.send_json({"type": "timings", "said": self.said, **self.timings})
+                await self.browser.send_json({"type": "timings", **self.timings})
             start = max(now, self.playing_until)
             self.spoken.append(Spoken(text, start, start + len(audio) / Voice.SAMPLE_RATE))
-            await self.browser.send_json({"type": "wingman", "text": text})
+            await self.browser.send_json({"type": "wingman", "text": text, "first": first})
             await self.browser.send_bytes(audio.tobytes())
 
     @property
@@ -150,15 +154,16 @@ class Conversation:
         self.tracker = TurnTracker()
         self.draft: Reply | None = None  # prepared but not approved yet
         self.reply: Reply | None = None  # approved, and possibly playing
-        self.checks: set[asyncio.Task] = set()
+        self.tasks: set[asyncio.Task] = set()  # turn checks and live captions
+        self.captioning = False
 
     def start(self) -> None:
         self.reply = self._new_reply()
         self.reply.greet()
 
     async def close(self) -> None:
-        for check in self.checks:
-            check.cancel()
+        for task in self.tasks:
+            task.cancel()
         self._drop_draft()
         if self.reply:
             self._settle(self.reply)
@@ -180,15 +185,38 @@ class Conversation:
             case Event.STARTED:
                 await self._finish_reply()
                 await self.browser.send_json({"type": "state", "state": "hearing"})
+                self._run(self._caption())
             case Event.QUIET:
                 self.draft = self._new_reply()
                 self.draft.draft(self.tracker.audio())
             case Event.PAUSED:
-                check = asyncio.create_task(self._check_turn(self.draft))
-                self.checks.add(check)
-                check.add_done_callback(self.checks.discard)
+                self._run(self._check_turn(self.draft))
             case Event.ENDED:
                 await self._approve()
+            case None if self.tracker.talking and self.tracker.silence == 0:
+                self._run(self._caption())
+
+    def _run(self, work: Coroutine) -> None:
+        task = asyncio.create_task(work)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    async def _caption(self) -> None:
+        """Show the user's words as they say them.
+
+        This also keeps the GPU awake. Left idle it slows right down, and the
+        reply would have to wait for it to speed up again.
+        """
+        if self.captioning:
+            return
+        self.captioning = True
+        try:
+            text = await asyncio.to_thread(self.engine.transcriber, self.tracker.audio())
+            if text and self.tracker.talking:
+                await self.browser.send_json({"type": "you", "text": text})
+            await asyncio.sleep(CAPTION_EVERY)
+        finally:
+            self.captioning = False
 
     def _new_reply(self) -> Reply:
         quiet_since = perf_counter() - self.tracker.silence_ms / 1000
@@ -209,6 +237,8 @@ class Conversation:
         self.tracker.reset()
         if self.reply:
             await self.browser.send_json({"type": "state", "state": "thinking"})
+            if self.reply.said:
+                await self.browser.send_json({"type": "you", "text": self.reply.said})
             self.reply.approved.set()
 
     async def _finish_reply(self) -> None:
@@ -223,15 +253,12 @@ class Conversation:
         heard = reply.heard(now)
         unfinished = not reply.task.done() or now < reply.playing_until
         reply.task.cancel()
-        if reply.said:
+        if unfinished and not heard and reply.audio is not None:
+            # They were only pausing. Treat both halves as one thing they said.
+            self.tracker.recording.insert(0, reply.audio)
+        elif reply.said:
             self.brain.remember(reply.said, heard)
         return unfinished
-
-
-def is_goodbye(said: str) -> bool:
-    """True if any sentence is just a goodbye, as in "That's all. Bye, WingMan!"."""
-    sentences = re.split(r"[.!?]+", said.lower())
-    return any(re.sub(r"[^a-z ]", "", s).strip() in GOODBYES for s in sentences)
 
 
 def explain(error: anthropic.APIError) -> str:
@@ -247,10 +274,6 @@ def explain(error: anthropic.APIError) -> str:
             return "Your Claude account is out of credits. Add some at platform.claude.com."
         case _:
             return f"Claude returned an error: {error.message}"
-
-
-async def _only(text: str) -> AsyncIterator[str]:
-    yield text
 
 
 def _ms(since: float) -> int:

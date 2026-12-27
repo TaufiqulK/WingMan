@@ -1,7 +1,7 @@
 """The conversation with Claude."""
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 from anthropic import AsyncAnthropic
 
@@ -14,17 +14,36 @@ Your words are spoken by a text-to-speech voice, so write only what should be sa
 sentences, with no markdown, lists, emoji or stage directions. Open with a short sentence, and \
 keep replies to one to three sentences unless they ask for more.
 
-What they say reaches you through speech recognition, so expect the odd misheard word and go \
-with the likely meaning. A dash at the end of one of your earlier replies means they interrupted \
+What they say reaches you through speech recognition, so expect the odd misheard word, or one \
+that only sounds the same ("by" or "buy" for "bye"), and go with what makes sense. If they just \
+want you to stop or wait, a word or two is enough.
+
+You can talk, and you remember things between conversations. You can't yet see, look things up, \
+set reminders or control anything, so never offer to.
+
+When they are leaving, in whatever words, say a short goodbye that fits the conversation and write \
+<bye> after it, which hangs up. Do that only when they mean to stop talking to you now, not when they \
+mention a goodbye, quote one, or say they'll have to go soon. If you can't tell, keep talking.
+
+A dash at the end of one of your earlier replies means they interrupted \
 you there and didn't hear the rest."""
 
 CONTEXT = """
 
-It is {now} where the user is.
+This conversation started on {now}. Let the time shape what you say, without reciting it.
 
 What you remember about them from earlier conversations (bring it up only when it fits):
 {notes}"""
 
+ARRIVED = (
+    "(The user has just opened WingMan and hasn't said anything yet. Greet them in one short, "
+    "casual line, the way a friend would when they walk in. Make it fresh.)"
+)
+
+# Claude writes this to hang up. A tool call would do the same job, but having a
+# tool in the request delays the first word of every reply by a quarter of a second.
+HANG_UP = "<bye>"
+GOODBYE = "See you later!"
 REFUSED = "Sorry, I can't help with that one."
 
 
@@ -37,20 +56,36 @@ class Brain:
         self.system = PERSONALITY + CONTEXT.format(now=now, notes=notes or "Nothing yet.")
         self.history: list[dict] = []
 
-    async def reply(self, text: str) -> AsyncIterator[str]:
-        """Stream a reply to `text`. Nothing is remembered until `remember` is called."""
+    async def reply(self, text: str, on_goodbye: Callable[[], None]) -> AsyncIterator[str]:
+        """Stream a reply to `text`, calling `on_goodbye` if it ends the conversation.
+
+        Nothing is remembered until `remember` is called.
+        """
+        held = ""  # anything from a "<" on, which may turn out to be HANG_UP
+        silent = True
         async with self.client.messages.stream(
             model=self.model,
             max_tokens=1024,
             system=self.system,
             messages=[*self.history, {"role": "user", "content": text}],
-            output_config={"effort": "low"},
+            thinking={"type": "disabled"},  # nobody wants to wait while it thinks
             cache_control={"type": "ephemeral"},
         ) as stream:
             async for piece in stream.text_stream:
-                yield piece
-            if (await stream.get_final_message()).stop_reason == "refusal":
-                yield " " + REFUSED
+                text, bracket, rest = (held + piece).partition("<")
+                held = bracket + rest
+                if text:
+                    silent = False
+                    yield text
+            message = await stream.get_final_message()
+        if message.stop_reason == "refusal":
+            yield " " + REFUSED
+        elif held.startswith(HANG_UP):
+            on_goodbye()
+            if silent:
+                yield GOODBYE
+        elif held:
+            yield held
 
     def remember(self, said: str, reply: str) -> None:
         self.history.append({"role": "user", "content": said})

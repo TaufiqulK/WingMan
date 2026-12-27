@@ -59,6 +59,8 @@ section {
   display: grid;
   gap: 1.25rem;
   max-width: 34rem;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 #wingman {
@@ -92,8 +94,9 @@ button {
   border-radius: 0.5rem;
   color: var(--cloud);
   background: var(--ink);
-  font: 600 1.125rem/1.2 inherit;
   font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
