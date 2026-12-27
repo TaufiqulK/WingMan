@@ -10,7 +10,7 @@ A voice companion you talk to like a person. Say something and it answers out lo
 
 ## Run it
 
-You need Windows or Linux, an NVIDIA graphics card with about 5 GB of free memory, [uv](https://docs.astral.sh/uv/getting-started/installation/), and a [Claude API key](https://platform.claude.com).
+You need Windows (Linux should work but hasn't been tested), an NVIDIA graphics card with about 5 GB of free memory, [uv](https://docs.astral.sh/uv/getting-started/installation/), and a [Claude API key](https://platform.claude.com).
 
 ```sh
 git clone https://github.com/TaufiqulK/WingMan.git

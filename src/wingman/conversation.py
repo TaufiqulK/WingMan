@@ -114,7 +114,7 @@ class Reply:
         Left idle for even half a second, a laptop GPU drops to a tenth of its
         speed, and the voice then takes twice as long to start.
         """
-        while self.engine.transcriber.on_gpu:
+        while self.engine.voice.on_gpu:
             await self.engine.transcriber.nudge()
             await asyncio.sleep(0.02)
 

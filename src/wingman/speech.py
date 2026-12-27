@@ -31,9 +31,9 @@ class Transcriber:
         # The GPU keeps separate state for every thread that uses a model, and
         # building it is slow. One fixed thread per model does that only once.
         self.thread = ThreadPoolExecutor(1, "transcriber")
-        providers = models.gpu_providers()
-        self.on_gpu = len(providers) > 1
-        self.model = onnx_asr.load_model(path=models.parakeet(version), providers=providers)
+        self.model = onnx_asr.load_model(
+            path=models.parakeet(version), providers=models.gpu_providers()
+        )
 
     async def hear(self, audio: np.ndarray) -> str:
         """The words in 16 kHz mono audio."""
@@ -64,6 +64,7 @@ class Voice:
         self.thread = ThreadPoolExecutor(1, "voice")  # see Transcriber
         model, voices = models.kokoro()
         session = ort.InferenceSession(model, providers=models.gpu_providers())
+        self.on_gpu = "CUDAExecutionProvider" in session.get_providers()
         self.kokoro = Kokoro.from_session(session, str(voices))
         if name not in self.kokoro.voices:
             raise ValueError(

@@ -34,8 +34,6 @@ class FakeBrowser:
 
 
 class FakeTranscriber:
-    on_gpu = False
-
     def __init__(self, text="Hello there"):
         self.text, self.lengths = text, []
 
@@ -46,6 +44,7 @@ class FakeTranscriber:
 
 class FakeVoice:
     seconds = 0.05
+    on_gpu = False
 
     async def say(self, text):
         return np.zeros(int(self.seconds * Voice.SAMPLE_RATE), dtype="<i2")
