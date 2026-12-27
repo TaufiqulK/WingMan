@@ -1,0 +1,39 @@
+[project]
+name = "wingman"
+version = "2.0.0"
+description = "A real-time voice assistant with an animated avatar."
+readme = "README.md"
+requires-python = ">=3.13,<3.15"
+dependencies = [
+    "anthropic>=2.25",
+    "huggingface-hub>=1.0",
+    "kokoro-onnx>=0.7",
+    "numpy>=2.3",
+    "onnx-asr>=0.13",
+    "onnxruntime-gpu[cuda,cudnn]>=1.32",
+    "python-dotenv>=1.2",
+    "starlette>=0.50",
+    "uvicorn>=0.58",
+    "websockets>=17",
+]
+
+[project.scripts]
+wingman = "wingman.__main__:main"
+
+[dependency-groups]
+dev = ["httpx2", "pytest>=9", "ruff"]
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[tool.uv]
+# kokoro-onnx asks for the CPU build of onnxruntime. Both builds install into the
+# same folder and overwrite each other, so keep only the GPU one.
+override-dependencies = ["onnxruntime ; sys_platform == 'never'"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+markers = ["models: needs the downloaded speech models (slow)"]

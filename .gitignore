@@ -46,3 +46,6 @@ dist/
 # --- Audio (voice recordings stay local) ---
 *.wav
 *.mp3
+
+# --- Downloaded speech models ---
+models/

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WingMan</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main>
+      <svg id="figure" class="closed" viewBox="0 0 300 420" role="img" aria-label="WingMan, a stick figure">
+        <circle cx="150" cy="95" r="78" />
+        <path d="M150 173 V300 M150 300 L98 408 M150 300 L202 408" />
+        <path d="M150 205 L70 262 M150 205 L230 262" />
+        <g class="ink">
+          <circle cx="122" cy="80" r="8" />
+          <circle cx="178" cy="80" r="8" />
+          <ellipse id="mouth-open" cx="150" cy="126" rx="21" ry="17" />
+        </g>
+        <path id="mouth-closed" d="M124 122 Q150 140 176 122" />
+      </svg>
+
+      <section aria-live="polite">
+        <p id="you"></p>
+        <p id="wingman">Say hi, and I'll talk back.</p>
+      </section>
+    </main>
+
+    <footer>
+      <button id="talk" type="button">Start talking</button>
+      <p id="status" role="status">Your browser will ask to use the microphone.</p>
+    </footer>
+  </body>
+</html>
