@@ -78,7 +78,7 @@ class Reply:
 
     async def _listen(self, audio: np.ndarray) -> None:
         started = perf_counter()
-        said = await asyncio.to_thread(self.engine.transcriber, audio)
+        said = await self.engine.transcriber.hear(audio)
         self.timings["transcribe"] = _ms(started)
         if not any(c.isalnum() for c in said):  # a cough, a door, a chair
             await self.approved.wait()
@@ -99,9 +99,24 @@ class Reply:
 
     async def _ask_claude(self, said: str) -> AsyncIterator[str]:
         started = perf_counter()
-        async for piece in self.brain.reply(said, self._on_goodbye):
-            self.timings.setdefault("claude", _ms(started))
-            yield piece
+        waiting = asyncio.create_task(self._keep_gpu_awake())
+        try:
+            async for piece in self.brain.reply(said, self._on_goodbye):
+                waiting.cancel()
+                self.timings.setdefault("claude", _ms(started))
+                yield piece
+        finally:
+            waiting.cancel()
+
+    async def _keep_gpu_awake(self) -> None:
+        """Give the GPU small jobs while Claude thinks.
+
+        Left idle for even half a second, a laptop GPU drops to a tenth of its
+        speed, and the voice then takes twice as long to start.
+        """
+        while self.engine.transcriber.on_gpu:
+            await self.engine.transcriber.nudge()
+            await asyncio.sleep(0.02)
 
     def _on_goodbye(self) -> None:
         self.leaving = True
@@ -109,7 +124,7 @@ class Reply:
     async def _speak(self, chunks: AsyncIterator[str]) -> None:
         async for text in chunks:
             started = perf_counter()
-            audio = await asyncio.to_thread(self.engine.voice, text)
+            audio = await self.engine.voice.say(text)
             self.timings.setdefault("voice", _ms(started))
             await self.approved.wait()
 
@@ -202,16 +217,12 @@ class Conversation:
         task.add_done_callback(self.tasks.discard)
 
     async def _caption(self) -> None:
-        """Show the user's words as they say them.
-
-        This also keeps the GPU awake. Left idle it slows right down, and the
-        reply would have to wait for it to speed up again.
-        """
+        """Show the user's words as they say them. This also gets the GPU up to speed."""
         if self.captioning:
             return
         self.captioning = True
         try:
-            text = await asyncio.to_thread(self.engine.transcriber, self.tracker.audio())
+            text = await self.engine.transcriber.hear(self.tracker.audio())
             if text and self.tracker.talking:
                 await self.browser.send_json({"type": "you", "text": text})
             await asyncio.sleep(CAPTION_EVERY)
@@ -229,7 +240,7 @@ class Conversation:
 
     async def _check_turn(self, draft: Reply | None) -> None:
         finished = await asyncio.to_thread(self.engine.turn_model, self.tracker.audio())
-        if finished > 0.5 and draft is not None and draft is self.draft:
+        if draft is not None and draft is self.draft and self.tracker.judge(finished):
             await self._approve()
 
     async def _approve(self) -> None:

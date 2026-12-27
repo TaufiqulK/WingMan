@@ -35,5 +35,3 @@ override-dependencies = ["onnxruntime ; sys_platform == 'never'"]
 [tool.ruff]
 line-length = 100
 
-[tool.pytest.ini_options]
-markers = ["models: needs the downloaded speech models (slow)"]

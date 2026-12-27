@@ -94,7 +94,7 @@ class Event(Enum):
     STARTED = auto()  # the user began talking
     QUIET = auto()  # they just stopped: worth drafting a reply in case they are done
     PAUSED = auto()  # a short silence: worth asking Smart Turn if they are done
-    ENDED = auto()  # silent for so long that they must be done
+    ENDED = auto()  # silent for longer than we were willing to wait
 
 
 class TurnTracker:
@@ -103,13 +103,12 @@ class TurnTracker:
     START_MS = 96  # speech needed before it counts as talking
     INTERRUPT_MS = 256  # the same while WingMan talks, so a cough can't cut it off
     QUIET_MS = 64  # silence at which to start drafting a reply
-    PAUSE_MS = (192, 480, 800)  # silences at which to check whether they are done
-    GIVE_UP_MS = 1500  # silence after which we stop waiting whatever the model says
+    PAUSE_MS = 192  # silence at which to ask Smart Turn, which is trained on about 200 ms
+    PATIENCE_MS = 2000  # longest silence we sit through if the sentence sounds unfinished
     LEAD_IN_MS = 400  # audio kept from before speech was noticed
     ON, OFF = 0.5, 0.35  # two thresholds, so a wavering score doesn't flicker
 
     def __init__(self) -> None:
-        self.checks = {frames(ms) for ms in self.PAUSE_MS}
         self.lead_in: deque[np.ndarray] = deque(maxlen=frames(self.LEAD_IN_MS + self.INTERRUPT_MS))
         self.reset()
 
@@ -117,6 +116,7 @@ class TurnTracker:
         self.talking = False
         self.speech_run = 0
         self.silence = 0
+        self.patience_ms: float = self.PATIENCE_MS
         self.recording: list[np.ndarray] = []
 
     @property
@@ -125,6 +125,15 @@ class TurnTracker:
 
     def audio(self) -> np.ndarray:
         return np.concatenate(self.recording)
+
+    def judge(self, finished: float) -> bool:
+        """Take Smart Turn's verdict, from 0 to 1. True if the user is done.
+
+        If not, the less finished they sound, the longer we wait: about a second
+        for a toss-up, two for "I was thinking that maybe we could...".
+        """
+        self.patience_ms = self.PATIENCE_MS * (1 - finished)
+        return finished > 0.5
 
     def push(self, frame: np.ndarray, probability: float, wingman_talking: bool) -> Event | None:
         if not self.talking:
@@ -142,10 +151,11 @@ class TurnTracker:
         self.recording.append(frame)
         if probability >= self.OFF:
             self.silence = 0
+            self.patience_ms = self.PATIENCE_MS
             return None
         self.silence += 1
-        if self.silence >= frames(self.GIVE_UP_MS):
+        if self.silence >= frames(self.patience_ms):
             return Event.ENDED
         if self.silence == frames(self.QUIET_MS):
             return Event.QUIET
-        return Event.PAUSED if self.silence in self.checks else None
+        return Event.PAUSED if self.silence == frames(self.PAUSE_MS) else None

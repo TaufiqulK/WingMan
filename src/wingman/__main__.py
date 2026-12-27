@@ -1,5 +1,6 @@
 """Start WingMan: `uv run wingman`."""
 
+import ctypes
 import logging
 import os
 import sys
@@ -25,6 +26,7 @@ def main() -> None:
 
     print("Starting WingMan. The first run downloads about 3 GB of speech models.", flush=True)
     started = perf_counter()
+    run_at_full_speed()
     engine = load_engine()
     print(f"Ready in {perf_counter() - started:.1f} s.")
 
@@ -42,6 +44,29 @@ def main() -> None:
         port=port,
         log_level="warning",
         ws_per_message_deflate=False,  # compressing live audio only adds delay
+    )
+
+
+def run_at_full_speed() -> None:
+    """Ask Windows not to slow WingMan down.
+
+    Windows 11 saves power by throttling programs whose window isn't in front,
+    and here that is always the case because the browser is. It doubles the time
+    the voice takes to start.
+    """
+    if sys.platform != "win32":
+        return
+
+    class PowerThrottling(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_ulong) for name in ("version", "control", "state")]
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    process = ctypes.c_void_p(kernel32.GetCurrentProcess())
+    never = PowerThrottling(version=1, control=1, state=0)
+    power_throttling = 4  # ProcessPowerThrottling
+    kernel32.SetProcessInformation(
+        process, power_throttling, ctypes.byref(never), ctypes.sizeof(never)
     )
 
 
