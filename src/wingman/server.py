@@ -32,7 +32,7 @@ def create_app(engine: Engine) -> Starlette:
         except WebSocketDisconnect:
             pass
         finally:
-            conversation.close()
+            await conversation.close()
 
     return Starlette(
         routes=[

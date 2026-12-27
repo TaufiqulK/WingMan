@@ -18,15 +18,23 @@ What they say reaches you through speech recognition, so expect the odd misheard
 with the likely meaning. A dash at the end of one of your earlier replies means they interrupted \
 you there and didn't hear the rest."""
 
+CONTEXT = """
+
+It is {now} where the user is.
+
+What you remember about them from earlier conversations (bring it up only when it fits):
+{notes}"""
+
 REFUSED = "Sorry, I can't help with that one."
 
 
 class Brain:
     """Remembers one conversation, and streams Claude's side of it."""
 
-    def __init__(self, client: AsyncAnthropic, model: str) -> None:
+    def __init__(self, client: AsyncAnthropic, model: str, now: str, notes: str) -> None:
         self.client = client
         self.model = model
+        self.system = PERSONALITY + CONTEXT.format(now=now, notes=notes or "Nothing yet.")
         self.history: list[dict] = []
 
     async def reply(self, text: str) -> AsyncIterator[str]:
@@ -34,7 +42,7 @@ class Brain:
         async with self.client.messages.stream(
             model=self.model,
             max_tokens=1024,
-            system=PERSONALITY,
+            system=self.system,
             messages=[*self.history, {"role": "user", "content": text}],
             output_config={"effort": "low"},
             cache_control={"type": "ephemeral"},

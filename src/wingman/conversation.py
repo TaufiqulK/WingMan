@@ -9,8 +9,10 @@ away and nobody ever hears it.
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import datetime
 from time import perf_counter
 from typing import Protocol
 
@@ -18,6 +20,7 @@ import anthropic
 import numpy as np
 
 from .brain import Brain, speakable
+from .memory import Memory
 from .speech import Transcriber, Voice
 from .turn import FRAME, Event, SpeechDetector, TurnModel, TurnTracker
 
@@ -25,7 +28,7 @@ log = logging.getLogger("wingman")
 
 GREETING = "Hey! I'm WingMan. What's up?"
 GOODBYE = "See you later! Take care!"
-GOODBYES = {"goodbye", "goodbye wingman", "bye wingman", "exit", "quit"}
+GOODBYES = {"bye", "bye bye", "goodbye", "bye wingman", "goodbye wingman", "exit", "quit"}
 
 
 @dataclass
@@ -37,6 +40,7 @@ class Engine:
     turn_model: TurnModel
     client: anthropic.AsyncAnthropic
     claude_model: str
+    memory: Memory
 
 
 class Browser(Protocol):
@@ -82,7 +86,7 @@ class Reply:
             return
         self.said = said
 
-        leaving = "".join(c for c in said.lower() if c.isalnum() or c == " ") in GOODBYES
+        leaving = is_goodbye(said)
         pieces = _only(GOODBYE) if leaving else self._ask_claude(said)
         try:
             await self._speak(speakable(pieces))
@@ -140,7 +144,8 @@ class Conversation:
     def __init__(self, browser: Browser, engine: Engine) -> None:
         self.browser = browser
         self.engine = engine
-        self.brain = Brain(engine.client, engine.claude_model)
+        self.now = f"{datetime.now():%A, %d %B %Y, %I:%M %p}"
+        self.brain = Brain(engine.client, engine.claude_model, self.now, engine.memory.read())
         self.detector = SpeechDetector()
         self.tracker = TurnTracker()
         self.draft: Reply | None = None  # prepared but not approved yet
@@ -151,10 +156,15 @@ class Conversation:
         self.reply = self._new_reply()
         self.reply.greet()
 
-    def close(self) -> None:
-        for task in [*self.checks, *(r.task for r in (self.draft, self.reply) if r)]:
-            if task:
-                task.cancel()
+    async def close(self) -> None:
+        for check in self.checks:
+            check.cancel()
+        self._drop_draft()
+        if self.reply:
+            self._settle(self.reply)
+        await self.engine.memory.update(
+            self.engine.client, self.engine.claude_model, self.brain.history, self.now
+        )
 
     async def hear(self, data: bytes) -> None:
         """Take one 32 ms frame of 16-bit, 16 kHz microphone audio."""
@@ -204,15 +214,24 @@ class Conversation:
     async def _finish_reply(self) -> None:
         """Close the last reply, cutting it short if it is still going."""
         reply, self.reply = self.reply, None
-        if reply is None or reply.task is None:
-            return
+        if reply and self._settle(reply):
+            await self.browser.send_json({"type": "stop"})
+
+    def _settle(self, reply: Reply) -> bool:
+        """Stop a reply and remember what was heard of it. True if that cut it short."""
         now = perf_counter()
         heard = reply.heard(now)
-        if not reply.task.done() or now < reply.playing_until:
-            reply.task.cancel()
-            await self.browser.send_json({"type": "stop"})
+        unfinished = not reply.task.done() or now < reply.playing_until
+        reply.task.cancel()
         if reply.said:
             self.brain.remember(reply.said, heard)
+        return unfinished
+
+
+def is_goodbye(said: str) -> bool:
+    """True if any sentence is just a goodbye, as in "That's all. Bye, WingMan!"."""
+    sentences = re.split(r"[.!?]+", said.lower())
+    return any(re.sub(r"[^a-z ]", "", s).strip() in GOODBYES for s in sentences)
 
 
 def explain(error: anthropic.APIError) -> str:

@@ -70,10 +70,11 @@ def kokoro() -> tuple[Path, Path]:
 
 def gpu_providers() -> list:
     """The GPU if it is there, otherwise the CPU."""
+    ort.set_default_logger_severity(3)  # its performance hints are not errors
     ort.preload_dlls()  # makes the CUDA libraries installed by uv visible on Windows
     if "CUDAExecutionProvider" not in ort.get_available_providers():
         return ["CPUExecutionProvider"]
-    cuda = ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"})
+    cuda = ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "DEFAULT"})
     return [cuda, "CPUExecutionProvider"]
 
 

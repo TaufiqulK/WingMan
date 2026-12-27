@@ -46,6 +46,7 @@ def main() -> None:
 
 def load_engine():
     from .conversation import Engine
+    from .memory import Memory
     from .speech import Transcriber, Voice
     from .turn import TurnModel
 
@@ -57,13 +58,12 @@ def load_engine():
         turn_model=TurnModel(),
         client=AsyncAnthropic(),
         claude_model=os.getenv("WINGMAN_MODEL", "claude-haiku-5-5"),
+        memory=Memory(ROOT / "data" / "memory.md"),
     )
-    warm_up(engine)
+    # The first run of each model is slow, so get it out of the way now.
+    engine.transcriber.warm_up()
+    engine.voice.warm_up()
     return engine
-
-
-def warm_up(engine) -> None:
-    """The first run of each model is slow, so get it out of the way now."""
 
 
 if __name__ == "__main__":

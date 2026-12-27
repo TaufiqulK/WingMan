@@ -13,6 +13,7 @@ ENV/
 # --- Environment variables / secrets ---
 .env
 .env.*
+!.env.example
 
 # --- Jupyter / AI stuff ---
 .ipynb_checkpoints/
@@ -49,3 +50,6 @@ dist/
 
 # --- Downloaded speech models ---
 models/
+
+# --- What WingMan remembers about you ---
+data/

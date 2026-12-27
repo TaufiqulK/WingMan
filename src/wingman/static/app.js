@@ -46,7 +46,7 @@ class Session {
   }
 
   connect() {
-    this.socket = new WebSocket(`ws://${location.host}/talk`);
+    this.socket = new WebSocket(`${location.protocol.replace("http", "ws")}//${location.host}/talk`);
     this.socket.binaryType = "arraybuffer";
     this.socket.onmessage = ({ data }) =>
       typeof data === "string" ? this.onMessage(JSON.parse(data)) : this.player.play(data);
