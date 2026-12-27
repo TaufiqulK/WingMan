@@ -124,6 +124,7 @@ button:disabled {
 
   section {
     grid-row: 1;
+    max-height: 38vh;
   }
 
   #figure {

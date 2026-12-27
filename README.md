@@ -1,80 +1,99 @@
-# WingMan 🤖  
-**Multimodal AI Personal Assistant with Vision & Avatar Interface**
+# WingMan
 
-WingMan is an advanced AI personal assistant designed to interact like a real human companion.  
-It combines **voice**, **vision**, and **context awareness** with an expressive animated avatar to deliver natural, real-time conversations.
+A voice companion you talk to like a person. Say something and it answers out loud in about a second, in character, with a stick figure whose mouth moves as it speaks.
 
-Unlike traditional assistants, WingMan observes facial expressions, recognizes visual context (outfits, objects, surroundings), adapts its personality to the user’s tone, and responds through a speaking, expressive digital face.
+- **Talk normally.** There is no button to hold. WingMan can tell a finished sentence from a pause to think, and waits for you.
+- **Interrupt it.** Start talking and it stops. It knows which part of its reply you heard.
+- **It remembers you** from one conversation to the next.
+- **It knows when you're leaving**, however you say it, says goodbye and hangs up.
+- **Your voice stays on your computer.** Speech recognition and WingMan's own voice run locally and cost nothing. Only the text of the conversation goes to the Claude API.
 
----
+## Run it
 
-## Overview
+You need Windows or Linux, an NVIDIA graphics card with about 5 GB of free memory, [uv](https://docs.astral.sh/uv/getting-started/installation/), and a [Claude API key](https://platform.claude.com).
 
-WingMan is a multimodal AI assistant that:
-- Listens and speaks naturally in real time
-- Understands conversational context and emotional cues
-- Interprets facial expressions and visual surroundings
-- Responds through an animated 3D avatar with synchronized speech and expressions
+```sh
+git clone https://github.com/TaufiqulK/WingMan.git
+cd WingMan
+cp .env.example .env    # then put your key in .env
+uv run wingman
+```
 
-The goal is to create a **human-like AI companion**, not just a voice assistant.
+The page opens by itself. Press **Start talking** and allow the microphone. Press Ctrl+C in the terminal to stop WingMan.
 
----
+The first run downloads about 3 GB of speech models. After that it starts in about 10 seconds. It also works without an NVIDIA card, but replies are slower.
 
-## Features
+## How it works
 
-### 🎙️ Real-Time Voice Interaction (Complete)
-- Live microphone input with automatic voice activity detection
-- Natural turn-taking without push-to-talk
-- Low-latency conversational flow
+```mermaid
+flowchart LR
+    mic[Microphone] --> vad[Silero VAD<br>is this speech?]
+    vad -- short pause --> turn[Smart Turn<br>are they done?]
+    vad -- short pause --> stt[Parakeet<br>speech to text]
+    stt --> claude[Claude Haiku 5.5]
+    claude -- sentence by sentence --> tts[Kokoro<br>text to speech]
+    tts --> gate{Done?}
+    turn --> gate
+    gate -- yes --> out[Speaker and avatar]
+    gate -- no --> bin[Thrown away]
+```
 
-### 🧠 Conversational Intelligence
-- Context-aware dialogue with conversation history
-- Adaptive personality (matches user tone, formality, and energy)
-- Friendly, supportive, and expressive responses
+Most voice assistants wait for silence, then transcribe, then think, then speak. WingMan starts drafting its reply 64 ms after you go quiet, while it is still working out whether you have finished. If you have, the reply is already on its way. If you carry on, the draft is dropped and you never hear it.
 
-### 👁️ Computer Vision (In Progress)
-- Facial detection and recognition
-- Emotion detection from facial expressions
-- Outfit, object, and scene recognition
-- Environmental awareness to influence responses
+Typical timing on a laptop RTX 4070, from the end of your sentence to the start of the reply:
 
-### 🧍‍♂️ Animated 3D Avatar (In Progress)
-- Real-time lip-sync with generated speech
-- Dynamic facial expressions driven by emotion and context
-- Fully animated digital face representing WingMan
+| Step | Time |
+| --- | --- |
+| Notice the quiet | 64 ms |
+| Transcribe | 30 to 90 ms |
+| First words from Claude | 550 to 600 ms |
+| Speak the first phrase | 120 to 200 ms |
+| **Total** | **about 0.9 s** |
 
----
+If your sentence sounds unfinished, WingMan deliberately waits up to two seconds for the rest.
 
-## Tech Stack
+## Settings
 
-**Core**
-- Python
-- NumPy
+Put any of these in `.env`:
 
-**Speech & Audio**
-- OpenAI Whisper (Speech-to-Text)
-- ElevenLabs Neural TTS
-- WebRTC VAD (Voice Activity Detection)
-- sounddevice / soundfile
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `WINGMAN_VOICE` | `am_michael` | Any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), such as `af_heart` or `bm_george` |
+| `WINGMAN_SPEED` | `1.1` | Speaking speed, from 0.5 to 2 |
+| `WINGMAN_STT` | `v2` | `v2` is the most accurate for English, `v3` understands 25 European languages |
+| `WINGMAN_MODEL` | `claude-haiku-5-5` | The Claude model |
+| `WINGMAN_PORT` | `8765` | The port the page is served on |
+| `WINGMAN_OPEN_BROWSER` | `1` | `0` stops the page opening by itself |
 
-**Conversational AI**
-- Anthropic Claude API
+WingMan's personality is the text at the top of [`brain.py`](src/wingman/brain.py). Its memory is a plain text file, `data/memory.md`. Edit it to correct something, or delete it to make WingMan forget.
 
-**Computer Vision**
-- OpenCV
-- MediaPipe
-
-**Avatar & Animation**
-- 3D avatar system (currently under development)
-- Real-time expression and lip-sync pipeline (in progress)
-
----
-
-## Project Structure
+## The code
 
 ```text
-.
-├── wingman_live.py        # Main real-time voice interaction loop
-├── .env                  # API keys and environment variables
-├── requirements.txt      # Python dependencies
-└── README.md
+src/wingman/
+  __main__.py       starts everything
+  server.py         serves the page and the live audio connection
+  conversation.py   one conversation: drafts, interruptions, timing
+  turn.py           when you are talking, and when you have finished
+  speech.py         speech to text and text to speech
+  brain.py          personality, history, streaming replies from Claude
+  memory.py         what WingMan remembers between conversations
+  models.py         downloads and loads the speech models
+  static/           the page, the microphone and the stick figure
+```
+
+Run the tests with `uv run pytest`.
+
+## Roadmap
+
+- [x] Real-time voice conversation
+- [x] Memory between conversations
+- [x] Avatar with a mouth that follows the voice
+- [ ] **Online version**, for any phone or computer. The page is already a thin client that sends audio and plays it back, so the server can move to a machine with a GPU. It still needs HTTPS (browsers require it for the microphone), accounts, separate memory for each person, and usage limits.
+- [ ] Vision: expressions, outfits and surroundings through the camera
+- [ ] Tone of voice: laughs, sighs and whispers
+- [ ] A more expressive avatar
+
+## Built with
+
+[Parakeet TDT 0.6B](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx) (CC BY 4.0), [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), [Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3) (BSD 2-Clause), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) and [Claude](https://platform.claude.com).
