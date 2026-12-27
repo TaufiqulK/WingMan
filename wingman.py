@@ -158,7 +158,7 @@ def get_wingman_response(user_text):
         messages.append({"role": "user", "content": user_text})
     
     response = claude_client.messages.create(
-        model="claude-3-5-haiku-20241022",
+        model="claude-haiku-4-5",
         max_tokens=1024,
         messages=messages
     )
@@ -171,7 +171,7 @@ def speak(text):
     
     audio = elevenlabs_client.text_to_speech.convert(
         text=text,
-        voice_id="UgBBYS2sOqTuMpoF3BR0",
+        voice_id="CwhRBWXzGAHq8TQ4Fs17",
         model_id="eleven_turbo_v2_5"
     )
     
