@@ -24,7 +24,7 @@ NETWORK_MINUTES = 60  # for everyone behind one internet connection
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS guests (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,  -- never reused, since usage refers to it
     token TEXT UNIQUE NOT NULL,  -- hashed
     name TEXT NOT NULL,
     notes TEXT NOT NULL DEFAULT ''

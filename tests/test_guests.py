@@ -82,6 +82,14 @@ def test_forgetting_deletes_memories_but_not_used_time(guests):
     assert guests.left(back) == 380
 
 
+def test_a_newcomer_does_not_inherit_a_forgotten_guests_used_time(guests):
+    ana, token = guests.sign_in("", "Ana", HOME, PHONE)
+    guests.spend(ana, 8 * 60)
+    guests.forget(token)
+    ben, _ = guests.sign_in("", "Ben", ELSEWHERE, LAPTOP)
+    assert guests.left(ben) == 8 * 60
+
+
 def test_accounts_survive_a_restart_and_store_nothing_readable(tmp_path):
     path = tmp_path / "guests.db"
     guests = Guests(path)
