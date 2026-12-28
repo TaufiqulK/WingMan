@@ -2,49 +2,24 @@
 
 A voice companion you talk to like a person. Say something and it answers out loud in about a second, in character, with a stick figure whose mouth moves as it speaks.
 
+### [Talk to WingMan](https://hey-wingman-b371bb.vercel.app)
+
+[![WingMan, a stick figure, replying to someone who just got a puppy](docs/wingman.png)](https://hey-wingman-b371bb.vercel.app)
+
+Open the link, type a name, press **Start talking** and allow the microphone. There's nothing to install and no password.
+
+- **It isn't always awake.** WingMan runs on my own computer, so if the page says it's asleep, try again later.
+- **You get 8 minutes a day**, up to 5 minutes per conversation. The countdown is in the corner.
+- **It remembers you** next time, in the same browser. **Forget me** on the page deletes your name and everything it remembers.
+- **What happens to your words:** your voice is turned into text on my computer and the recording isn't kept. The text goes to Claude, which writes the replies. WingMan's notes about you are saved on my computer, where no other visitor can see them.
+
+## What it does
+
 - **Talk normally.** There is no button to hold. WingMan can tell a finished sentence from a pause to think, and waits for you.
 - **Interrupt it.** Start talking and it stops. It knows which part of its reply you heard.
 - **It reads the room.** A quick remark gets a quick reply, and a big question gets a proper answer.
 - **Its words appear as it says them**, one at a time.
-- **It remembers you** from one conversation to the next.
 - **It knows when you're leaving**, however you say it, says goodbye and hangs up.
-- **Your voice stays on your computer.** Speech recognition and WingMan's own voice run locally and cost nothing. Only the text of the conversation goes to the Claude API.
-
-## Run it
-
-You need Windows (Linux should work but hasn't been tested), an NVIDIA graphics card with about 5 GB of free memory, [uv](https://docs.astral.sh/uv/getting-started/installation/), and a [Claude API key](https://platform.claude.com).
-
-```sh
-git clone https://github.com/TaufiqulK/WingMan.git
-cd WingMan
-cp .env.example .env    # then put your key in .env
-uv run wingman
-```
-
-The page opens by itself. Press **Start talking** and allow the microphone. Press Ctrl+C in the terminal to stop WingMan.
-
-The first run downloads about 3 GB of speech models. After that it starts in about 10 seconds. It also works without an NVIDIA card, but replies are slower.
-
-## Share it online
-
-```sh
-npx vercel login          # once, needs Node.js and a free Vercel account
-uv run wingman --online
-```
-
-WingMan picks a free address like `https://hey-wingman-1a2b3c.vercel.app`, keeps it from then on, and prints it once the page is live. Your computer does the talking, so visitors can only reach WingMan while it is on and this command is running. Visitors' audio travels to it through a free Cloudflare tunnel, with nothing to set up on your router.
-
-On Windows, `uv run wingman --add-icon` puts an icon on your desktop that does this without a terminal. It opens a small window that shows when WingMan is awake, with the link to share and a button to put it back to sleep.
-
-Visitors type a name and start talking. Each one gets:
-
-- **Their own memory**, which nobody else can open. "Forget me" on the page deletes it.
-- **5 minutes per conversation**, with a countdown.
-- **8 minutes a day per device.** After that WingMan stops listening, makes excuses and hangs up. A new name or a cleared browser doesn't bring more time.
-
-No website can recognize a device with certainty. Someone determined can get around it by changing both their browser and their network, and two identical phones on the same Wi-Fi share their minutes. So there is also a limit of an hour a day per network, and 4 hours a day for all visitors together. To be sure of what you spend, set a monthly limit in the [Claude Console](https://platform.claude.com) as well.
-
-On your own computer, at `http://localhost:8765`, there is no name to enter and no limit.
 
 ## How it works
 
@@ -69,11 +44,39 @@ Typical timing on a laptop RTX 4070, from the end of your sentence to the start 
 | --- | --- |
 | Notice the quiet | 64 ms |
 | Transcribe | 30 to 90 ms |
-| First words from Claude | 550 to 600 ms |
+| First words from Claude | 550 to 850 ms |
 | Speak the first phrase | 120 to 200 ms |
-| **Total** | **about 0.9 s** |
+| **Total** | **about 0.9 to 1.3 s** |
 
 If your sentence sounds unfinished, WingMan deliberately waits up to two seconds for the rest.
+
+## Run your own
+
+You need Windows (Linux should work but hasn't been tested), an NVIDIA graphics card with about 5 GB of free memory, [uv](https://docs.astral.sh/uv/getting-started/installation/), and a [Claude API key](https://platform.claude.com).
+
+```sh
+git clone https://github.com/TaufiqulK/WingMan.git
+cd WingMan
+cp .env.example .env    # then put your key in .env
+uv run wingman
+```
+
+The page opens by itself, with no name to enter and no time limit. Press Ctrl+C in the terminal to stop WingMan.
+
+The first run downloads about 3 GB of speech models. After that it starts in 10 to 20 seconds. It also works without an NVIDIA card, but replies are slower. Speech recognition and the voice run on your computer and cost nothing, so you only pay for the Claude API.
+
+### Put yours online
+
+```sh
+npx vercel login          # once, needs Node.js and a free Vercel account
+uv run wingman --online
+```
+
+WingMan picks a free `vercel.app` address, keeps it from then on, and prints it once the page is live. Vercel only serves the page. Your computer does the talking, through a free Cloudflare tunnel, so visitors can reach WingMan only while this command is running.
+
+On Windows, `uv run wingman --add-icon` puts an icon on your desktop that does this without a terminal. It opens a small window that shows when WingMan is awake, with the link to share and a button to put it back to sleep.
+
+When a visitor's 8 minutes are up, WingMan stops listening, makes excuses and hangs up. A new name or a cleared browser doesn't bring more time. No website can recognize a device with certainty, though: someone determined can get around it by changing both their browser and their network, and two identical phones on the same Wi-Fi share their minutes. So there is also a limit of an hour a day per network, and 4 hours a day for all visitors together. To be sure of what you spend, set a monthly limit in the [Claude Console](https://platform.claude.com/spending/spend-limits) as well.
 
 ## Settings
 
@@ -86,7 +89,7 @@ Put any of these in `.env`:
 | `WINGMAN_VOICE` | `am_michael:7+am_fenrir:3` | Any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), or a blend. `am_michael` alone is calmer, more `am_fenrir` is livelier |
 | `WINGMAN_SPEED` | `1.05` | Speaking speed, from 0.5 to 2 |
 | `WINGMAN_STT` | `v2` | `v2` is the most accurate for English, `v3` understands 25 European languages |
-| `WINGMAN_MODEL` | `claude-haiku-5-5` | The Claude model |
+| `WINGMAN_MODEL` | `claude-haiku-5-5` | The Claude model. It has to be one that can answer without thinking first, which the newest Sonnet and Opus can't |
 | `WINGMAN_PORT` | `8765` | The port the page is served on |
 | `WINGMAN_OPEN_BROWSER` | `1` | `0` stops the page opening by itself |
 
