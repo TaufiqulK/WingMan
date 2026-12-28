@@ -1,18 +1,23 @@
 """Start WingMan: `uv run wingman`, or `uv run wingman --online` to share it."""
 
 import argparse
+import contextlib
 import ctypes
 import logging
 import os
+import socket
 import sys
 import threading
 import webbrowser
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, sleep
 
 import uvicorn
 from anthropic import AsyncAnthropic
 from dotenv import load_dotenv
+
+if sys.platform == "win32":
+    import msvcrt
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,7 +25,20 @@ ROOT = Path(__file__).resolve().parents[2]
 def main() -> None:
     parser = argparse.ArgumentParser(prog="wingman", description="A voice companion.")
     parser.add_argument("--online", action="store_true", help="put WingMan on the web too")
-    online = parser.parse_args().online
+    parser.add_argument("--add-icon", action="store_true", help="add an icon to the desktop")
+    # For window.py: stop when the program that started this one closes our input.
+    parser.add_argument("--until-input-ends", action="store_true", help=argparse.SUPPRESS)
+    options = parser.parse_args()
+    online = options.online
+    if options.add_icon:
+        from .window import add_icon
+
+        add_icon()
+        return
+
+    stop = Stop()
+    if options.until_input_ends:
+        threading.Thread(target=stop.when_input_ends, daemon=True).start()
 
     load_dotenv(ROOT / ".env")
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
@@ -28,6 +46,10 @@ def main() -> None:
     logging.getLogger("phonemizer").setLevel(logging.ERROR)
     if not os.getenv("ANTHROPIC_API_KEY"):
         sys.exit("No Claude API key found. Copy .env.example to .env and add ANTHROPIC_API_KEY.")
+
+    port = int(os.getenv("WINGMAN_PORT", "8765"))
+    if in_use(port):
+        sys.exit("WingMan is already running.")
 
     from . import models, website
 
@@ -57,21 +79,55 @@ def main() -> None:
         engine, NotesFile(ROOT / "data" / "memory.md"), guests, site.address if site else None
     )
 
-    port = int(os.getenv("WINGMAN_PORT", "8765"))
     url = f"http://localhost:{port}"
     print(f"Open {url} and press Ctrl+C here to stop.", flush=True)
     if os.getenv("WINGMAN_OPEN_BROWSER", "1") == "1":
         threading.Timer(0.5, webbrowser.open, [url]).start()
     if site:
         threading.Thread(target=site.keep_online, args=[port], daemon=True).start()
-    uvicorn.run(
+    config = uvicorn.Config(
         app,
         host="127.0.0.1",
         port=port,
         log_level="warning",
         ws_per_message_deflate=False,  # compressing live audio only adds delay
         ws_max_size=16_384,  # a frame of audio is 1 KB
+        timeout_graceful_shutdown=10,  # to save what was said in open conversations
     )
+    stop.server = uvicorn.Server(config)
+    with contextlib.suppress(KeyboardInterrupt):
+        stop.server.run()
+
+
+class Stop:
+    """Lets the desktop window stop WingMan."""
+
+    server: uvicorn.Server | None = None
+
+    def when_input_ends(self) -> None:
+        if sys.platform == "win32":
+            # Waiting in a read here would freeze the rest of WingMan: Windows makes
+            # every library that looks at the input while loading wait for the read.
+            kernel32 = ctypes.WinDLL("kernel32")
+            handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno()))
+            while kernel32.PeekNamedPipe(handle, None, 0, None, None, None):
+                sleep(0.2)
+        else:
+            sys.stdin.read()
+        if self.server is None:
+            os._exit(0)  # still loading, so there is nothing to save or close
+        self.server.should_exit = True
+
+
+def in_use(port: int) -> bool:
+    with socket.socket() as probe:
+        if sys.platform != "win32":  # where a port stays reserved for a while after use
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+    return False
 
 
 def run_at_full_speed() -> None:

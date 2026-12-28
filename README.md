@@ -34,6 +34,8 @@ uv run wingman --online
 
 WingMan picks a free address like `https://hey-wingman-1a2b3c.vercel.app`, keeps it from then on, and prints it once the page is live. Your computer does the talking, so visitors can only reach WingMan while it is on and this command is running. Visitors' audio travels to it through a free Cloudflare tunnel, with nothing to set up on your router.
 
+On Windows, `uv run wingman --add-icon` puts an icon on your desktop that does this without a terminal. It opens a small window that shows when WingMan is awake, with the link to share and a button to put it back to sleep.
+
 Visitors type a name and start talking. Each one gets:
 
 - **Their own memory**, which nobody else can open. "Forget me" on the page deletes it.
@@ -104,6 +106,7 @@ src/wingman/
   guests.py         visitors' accounts and time limits
   sleepy.py         what it says when time is up
   website.py        puts the page on Vercel and opens the tunnel
+  window.py         the desktop window that wakes WingMan up
   models.py         downloads and loads the speech models
   static/           the page, the microphone and the stick figure
 ```

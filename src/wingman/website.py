@@ -126,8 +126,12 @@ def check_signed_in() -> None:
         sys.exit("Going online needs Node.js. Install it from https://nodejs.org")
     try:
         vercel("whoami")
-    except RuntimeError:
-        sys.exit("Sign in to Vercel first, with: npx vercel login")
+    except RuntimeError as error:
+        if "login" in str(error):
+            sys.exit("Sign in to Vercel first, with: npx vercel login")
+        sys.exit("Couldn't reach Vercel. Check your internet connection.")
+    except subprocess.TimeoutExpired:
+        sys.exit("Vercel didn't answer. Check your internet connection.")
 
 
 def vercel(*arguments: str) -> str:
