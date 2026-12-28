@@ -208,6 +208,7 @@ class Session {
   onTalking(talking) {
     if (talking) {
       const { total } = this.timings ?? {};
+      this.timings = null; // the next thing said may not be an answer
       show(total ? `Talking, answered in ${(total / 1000).toFixed(2)} seconds` : STATES.talking);
     } else if (this.leaving) {
       this.end();
