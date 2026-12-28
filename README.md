@@ -81,8 +81,8 @@ Put any of these in `.env`:
 | --- | --- | --- |
 | `WINGMAN_GUEST_MINUTES` | `8` | Minutes a day for each visitor's device |
 | `WINGMAN_TOTAL_MINUTES` | `240` | Minutes a day for all visitors together |
-| `WINGMAN_VOICE` | `am_fenrir` | Any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), such as `af_heart` or `am_puck` |
-| `WINGMAN_SPEED` | `1.1` | Speaking speed, from 0.5 to 2 |
+| `WINGMAN_VOICE` | `am_michael:7+am_fenrir:3` | Any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), or a blend. `am_michael` alone is calmer, more `am_fenrir` is livelier |
+| `WINGMAN_SPEED` | `1.05` | Speaking speed, from 0.5 to 2 |
 | `WINGMAN_STT` | `v2` | `v2` is the most accurate for English, `v3` understands 25 European languages |
 | `WINGMAN_MODEL` | `claude-haiku-5-5` | The Claude model |
 | `WINGMAN_PORT` | `8765` | The port the page is served on |

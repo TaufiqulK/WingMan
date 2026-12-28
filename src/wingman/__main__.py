@@ -105,7 +105,8 @@ def load_engine():
     engine = Engine(
         transcriber=Transcriber(os.getenv("WINGMAN_STT", "v2")),
         voice=Voice(
-            os.getenv("WINGMAN_VOICE", "am_fenrir"), float(os.getenv("WINGMAN_SPEED", "1.1"))
+            os.getenv("WINGMAN_VOICE", "am_michael:7+am_fenrir:3"),
+            float(os.getenv("WINGMAN_SPEED", "1.05")),
         ),
         turn_model=TurnModel(),
         client=AsyncAnthropic(),
