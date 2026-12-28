@@ -53,3 +53,6 @@ models/
 
 # --- What WingMan remembers about you ---
 data/
+
+# --- Downloaded programs ---
+tools/

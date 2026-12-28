@@ -105,6 +105,7 @@ class TurnTracker:
     QUIET_MS = 64  # silence at which to start drafting a reply
     PAUSE_MS = 192  # silence at which to ask Smart Turn, which is trained on about 200 ms
     PATIENCE_MS = 2000  # longest silence we sit through if the sentence sounds unfinished
+    LONGEST_MS = 60_000  # a turn this long is answered even if they are still going
     LEAD_IN_MS = 400  # audio kept from before speech was noticed
     ON, OFF = 0.5, 0.35  # two thresholds, so a wavering score doesn't flicker
 
@@ -149,6 +150,8 @@ class TurnTracker:
             return Event.STARTED
 
         self.recording.append(frame)
+        if len(self.recording) >= frames(self.LONGEST_MS):
+            return Event.ENDED
         if probability >= self.OFF:
             self.silence = 0
             self.patience_ms = self.PATIENCE_MS

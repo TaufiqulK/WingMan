@@ -1,5 +1,6 @@
-"""Start WingMan: `uv run wingman`."""
+"""Start WingMan: `uv run wingman`, or `uv run wingman --online` to share it."""
 
+import argparse
 import ctypes
 import logging
 import os
@@ -17,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="wingman", description="A voice companion.")
+    parser.add_argument("--online", action="store_true", help="put WingMan on the web too")
+    online = parser.parse_args().online
+
     load_dotenv(ROOT / ".env")
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     logging.getLogger("wingman").setLevel(logging.INFO)
@@ -24,26 +29,48 @@ def main() -> None:
     if not os.getenv("ANTHROPIC_API_KEY"):
         sys.exit("No Claude API key found. Copy .env.example to .env and add ANTHROPIC_API_KEY.")
 
-    print("Starting WingMan. The first run downloads about 3 GB of speech models.", flush=True)
+    from . import models, website
+
+    if online:
+        website.check_signed_in()
+    if models.downloaded():
+        print("Starting WingMan...", flush=True)
+    else:
+        print("Starting WingMan. This first run downloads about 3 GB of models.", flush=True)
     started = perf_counter()
     run_at_full_speed()
     engine = load_engine()
     print(f"Ready in {perf_counter() - started:.1f} s.")
 
     # Imported late so the messages above appear straight away.
+    from .guests import Guests
+    from .memory import NotesFile
     from .server import create_app
+
+    guests = Guests(
+        ROOT / "data" / "guests.db",
+        minutes_each=float(os.getenv("WINGMAN_GUEST_MINUTES", "8")),
+        minutes_total=float(os.getenv("WINGMAN_TOTAL_MINUTES", "240")),
+    )
+    site = website.Site(ROOT / "data" / "site.txt") if online else None
+    app = create_app(
+        engine, NotesFile(ROOT / "data" / "memory.md"), guests, site.address if site else None
+    )
 
     port = int(os.getenv("WINGMAN_PORT", "8765"))
     url = f"http://localhost:{port}"
     print(f"Open {url} and press Ctrl+C here to stop.", flush=True)
     if os.getenv("WINGMAN_OPEN_BROWSER", "1") == "1":
         threading.Timer(0.5, webbrowser.open, [url]).start()
+    if site:
+        threading.Thread(target=site.keep_online, args=[port], daemon=True).start()
     uvicorn.run(
-        create_app(engine),
+        app,
         host="127.0.0.1",
         port=port,
         log_level="warning",
         ws_per_message_deflate=False,  # compressing live audio only adds delay
+        ws_max_size=16_384,  # a frame of audio is 1 KB
     )
 
 
@@ -72,19 +99,17 @@ def run_at_full_speed() -> None:
 
 def load_engine():
     from .conversation import Engine
-    from .memory import Memory
     from .speech import Transcriber, Voice
     from .turn import TurnModel
 
     engine = Engine(
         transcriber=Transcriber(os.getenv("WINGMAN_STT", "v2")),
         voice=Voice(
-            os.getenv("WINGMAN_VOICE", "am_michael"), float(os.getenv("WINGMAN_SPEED", "1.1"))
+            os.getenv("WINGMAN_VOICE", "am_fenrir"), float(os.getenv("WINGMAN_SPEED", "1.1"))
         ),
         turn_model=TurnModel(),
         client=AsyncAnthropic(),
         claude_model=os.getenv("WINGMAN_MODEL", "claude-haiku-5-5"),
-        memory=Memory(ROOT / "data" / "memory.md"),
     )
     # The first run of each model is slow, so get it out of the way now.
     engine.transcriber.warm_up()

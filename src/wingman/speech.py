@@ -3,6 +3,7 @@
 import asyncio
 import re
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import numpy as np
 import onnx_asr
@@ -55,6 +56,12 @@ class Transcriber:
         list(self.thread.map(self._run, silences))
 
 
+@dataclass
+class Speech:
+    audio: np.ndarray  # 16-bit mono samples at 24 kHz
+    words: list[tuple[str, float]]  # each word, and the second at which it is spoken
+
+
 class Voice:
     """Kokoro 82M."""
 
@@ -74,15 +81,38 @@ class Voice:
         self.speed = speed
         self.language = "en-gb" if name.startswith("b") else "en-us"
 
-    async def say(self, text: str) -> np.ndarray:
-        """The text as speech: 16-bit mono samples at 24 kHz."""
+    async def say(self, text: str) -> Speech:
         return await asyncio.get_running_loop().run_in_executor(self.thread, self._run, text)
 
-    def _run(self, text: str) -> np.ndarray:
-        audio, _ = self.kokoro.create(text, self.name, self.speed, self.language)
+    def _run(self, text: str) -> Speech:
+        audio, _, sounds = self.kokoro.create_timed(text, self.name, self.speed, self.language)
+        words = self._time_words(text.split(), sounds, len(audio) / self.SAMPLE_RATE)
         pause = 0.22 if text[-1:] in ".!?" else 0.08  # Kokoro trims the natural gap
         audio = np.append(audio, np.zeros(int(pause * self.SAMPLE_RATE)))
-        return (np.clip(audio, -1, 1) * 32767).astype("<i2")
+        return Speech((np.clip(audio, -1, 1) * 32767).astype("<i2"), words)
+
+    def _time_words(
+        self, words: list[str], sounds: list, seconds: float
+    ) -> list[tuple[str, float]]:
+        """Work out when each written word is spoken, from the timing of every sound."""
+        starts = []  # of each spoken word
+        between_words = True
+        for sound in sounds:
+            if between_words and not sound.phoneme.isspace():
+                starts.append(sound.start)
+            between_words = sound.phoneme.isspace()
+
+        # One written word can be several spoken ones: "2018" is "twenty eighteen".
+        spoken = [1] * len(words)
+        if len(starts) != len(words):
+            spoken = [len(self.kokoro.tokenizer.phonemize(w, self.language).split()) for w in words]
+        if sum(spoken) == len(starts):
+            firsts = [sum(spoken[:i]) for i in range(len(words))]
+            return [(w, starts[min(i, len(starts) - 1)]) for w, i in zip(words, firsts)]
+
+        # They still don't line up, so go by the length of each word instead.
+        letters = [len(word) + 1 for word in words]
+        return [(word, seconds * sum(letters[:i]) / sum(letters)) for i, word in enumerate(words)]
 
     def warm_up(self) -> None:
         texts = ["Hey!", "Sure, I can help with that.", "Here's a longer one, to be safe."]

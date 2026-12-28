@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A stick figure you can talk to, out loud." />
     <title>WingMan</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
@@ -22,15 +23,25 @@
         <path id="mouth-closed" d="M124 122 Q150 140 176 122" />
       </svg>
 
-      <section id="said" aria-live="polite">
+      <section id="said">
         <p id="you"></p>
         <p id="wingman">Say hi, and I'll talk back.</p>
+        <form id="intro" hidden>
+          <label for="name">What should I call you?</label>
+          <input id="name" name="name" maxlength="24" autocomplete="given-name" required />
+          <p>
+            I remember our chats for next time. That's saved on Sameer's computer, and your words
+            go to Claude so I can answer.
+          </p>
+        </form>
       </section>
     </main>
 
     <footer>
       <button id="talk" type="button">Start talking</button>
       <p id="status" role="status">Your browser will ask to use the microphone.</p>
+      <p id="timer" role="timer" hidden></p>
+      <button id="forget" type="button" hidden>Forget me</button>
     </footer>
   </body>
 </html>

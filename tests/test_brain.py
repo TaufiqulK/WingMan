@@ -13,9 +13,11 @@ class FakeClaude:
     def __init__(self, *pieces, stop_reason="end_turn"):
         self.pieces, self.stop_reason = pieces, stop_reason
         self.messages = self
+        self.requests = []
 
     def stream(self, **request):
         self.request = request
+        self.requests.append(request)
         return self
 
     async def __aenter__(self):

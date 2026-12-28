@@ -24,6 +24,12 @@ SILERO_URL = (
 )
 
 
+def downloaded() -> bool:
+    return (
+        any(MODELS_DIR.glob("parakeet-*/.complete")) and (MODELS_DIR / "kokoro-v1.0.onnx").exists()
+    )
+
+
 def _download(url: str, name: str) -> Path:
     path = MODELS_DIR / name
     if not path.exists():

@@ -55,11 +55,14 @@ main {
   display: none;
 }
 
+/* Fixed at the top, so the lines already there stay put as words arrive. */
 section {
+  align-self: start;
   display: grid;
   gap: 1.25rem;
+  margin-top: 12vh;
   max-width: 34rem;
-  max-height: 100%;
+  max-height: calc(100% - 12vh);
   overflow: hidden;
 }
 
@@ -67,7 +70,6 @@ section {
   font-size: clamp(1.5rem, 3.2vw, 2.6rem);
   font-weight: 600;
   line-height: 1.2;
-  text-wrap: pretty;
 }
 
 #you {
@@ -100,6 +102,56 @@ button {
   cursor: pointer;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+label {
+  font-size: 1.25rem;
+}
+
+input {
+  width: 100%;
+  max-width: 20rem;
+  padding: 0.7rem 0.9rem;
+  border: 4px solid var(--ink);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  background: var(--cloud);
+  font: inherit;
+  font-size: 1.25rem;
+}
+
+form p {
+  max-width: 26rem;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+#timer {
+  margin-left: auto;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#forget {
+  margin-left: auto;
+  padding: 0.5rem;
+  color: var(--ink);
+  background: none;
+  font-size: 1rem;
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+input:focus-visible,
 button:focus-visible {
   outline: 4px solid var(--sun);
   outline-offset: 2px;
@@ -116,6 +168,11 @@ button:disabled {
 }
 
 @media (max-width: 720px) {
+  footer {
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+  }
+
   main {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
@@ -124,7 +181,8 @@ button:disabled {
 
   section {
     grid-row: 1;
-    max-height: 38vh;
+    max-height: 45vh;
+    margin-top: 0;
   }
 
   #figure {
